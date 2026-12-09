@@ -5,7 +5,7 @@ go 1.26.10
 require (
 	github.com/mackerelio/go-check-plugins v0.53.1
 	github.com/mackerelio/mackerel-agent-plugins v0.91.1
-	github.com/mackerelio/mkr v0.67.0
+	github.com/mackerelio/mkr v0.68.0
 	github.com/mattn/go-encoding v0.0.2
 	golang.org/x/sys v0.50.0
 )
@@ -31,8 +31,8 @@ require (
 	github.com/google/go-querystring v1.1.0 // indirect
 	github.com/gosnmp/gosnmp v1.47.0 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
-	github.com/itchyny/gojq v0.12.19 // indirect
-	github.com/itchyny/timefmt-go v0.1.8 // indirect
+	github.com/itchyny/gojq v0.12.20 // indirect
+	github.com/itchyny/timefmt-go v0.1.9 // indirect
 	github.com/jessevdk/go-flags v1.6.1 // indirect
 	github.com/jpillora/backoff v1.1.0 // indirect
 	github.com/klauspost/compress v1.18.7 // indirect
@@ -42,8 +42,8 @@ require (
 	github.com/mackerelio/go-mackerel-plugin-helper v0.1.4 // indirect
 	github.com/mackerelio/go-osstat v0.2.8 // indirect
 	github.com/mackerelio/golib v1.2.2 // indirect
-	github.com/mackerelio/mackerel-agent v0.87.1 // indirect
-	github.com/mackerelio/mackerel-client-go v0.48.0 // indirect
+	github.com/mackerelio/mackerel-agent v0.87.3 // indirect
+	github.com/mackerelio/mackerel-client-go v0.49.0 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mattn/go-zglob v0.0.8 // indirect
@@ -56,7 +56,7 @@ require (
 	github.com/nxadm/tail v1.4.4 // indirect
 	github.com/pierrec/lz4/v4 v4.1.22 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
-	github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 // indirect
+	github.com/power-devops/perfstat v0.0.0-20260805114148-88456608a4f6 // indirect
 	github.com/sergi/go-diff v1.3.1 // indirect
 	github.com/shirou/gopsutil/v3 v3.24.5 // indirect
 	github.com/sorairolake/lzip-go v0.3.8 // indirect
@@ -71,8 +71,8 @@ require (
 	go4.org v0.0.0-20230225012048-214862532bf5 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/net v0.60.0 // indirect
-	golang.org/x/oauth2 v0.37.0 // indirect
+	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/term v0.47.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
