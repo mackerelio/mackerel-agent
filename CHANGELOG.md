@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.88.0 (2026-12-14)
+
+* took the place `mkdir` of `install` on ExecStartPre at systemd service file. #1299 (yseto)
+* fix permissions #1298 (yseto)
+* Bump github.com/mackerelio/mkr from 0.67.0 to 0.68.0 in /wix #1296 (dependabot[bot])
+* Bump github.com/mackerelio/mackerel-client-go from 0.48.0 to 0.49.0 #1295 (dependabot[bot])
+* Bump github.com/shirou/gopsutil/v4 from 4.26.10 to 4.26.11 #1294 (dependabot[bot])
+* Bump github.com/mackerelio/go-osstat from 0.2.8 to 0.2.9 #1293 (dependabot[bot])
+* Bump msys2/setup-msys2 from 2.33.0 to 2.34.0 #1292 (dependabot[bot])
+* Bump mackerelio/mackerel-create-release-pull-request-action from 0.0.2 to 0.0.3 #1291 (dependabot[bot])
+* Bump mackerelio/create-release-action from 0.0.4 to 0.0.5 #1290 (dependabot[bot])
+* Bump actions/setup-go from 7.0.0 to 7.1.0 #1289 (dependabot[bot])
+* Bump mackerelio/staging-release-update-action from 0.0.2 to 0.0.3 #1288 (dependabot[bot])
+* Bump golang.org/x/text from 0.43.0 to 0.44.0 #1287 (dependabot[bot])
+* Bump golang.org/x/sys from 0.49.0 to 0.50.0 #1286 (dependabot[bot])
+* Bump golang.org/x/sys from 0.49.0 to 0.50.0 in /wix #1285 (dependabot[bot])
+* use a go tool #1275 (yseto)
+
+
 ## 0.87.3 (2026-11-12)
 
 * Bump github.com/mackerelio/mackerel-agent-plugins from 0.91.0 to 0.91.1 in /wix #1283 (dependabot[bot])
