@@ -54,6 +54,23 @@ systemctl enable %{name}.service
 %config(noreplace) %{_sysconfdir}/%{name}/%{name}.conf
 
 %changelog
+* Mon Dec 14 2026 <mackerel-developers@hatena.ne.jp> - 0.88.0
+- took the place `mkdir` of `install` on ExecStartPre at systemd service file. (by yseto)
+- fix permissions (by yseto)
+- Bump github.com/mackerelio/mkr from 0.67.0 to 0.68.0 in /wix (by dependabot[bot])
+- Bump github.com/mackerelio/mackerel-client-go from 0.48.0 to 0.49.0 (by dependabot[bot])
+- Bump github.com/shirou/gopsutil/v4 from 4.26.10 to 4.26.11 (by dependabot[bot])
+- Bump github.com/mackerelio/go-osstat from 0.2.8 to 0.2.9 (by dependabot[bot])
+- Bump msys2/setup-msys2 from 2.33.0 to 2.34.0 (by dependabot[bot])
+- Bump mackerelio/mackerel-create-release-pull-request-action from 0.0.2 to 0.0.3 (by dependabot[bot])
+- Bump mackerelio/create-release-action from 0.0.4 to 0.0.5 (by dependabot[bot])
+- Bump actions/setup-go from 7.0.0 to 7.1.0 (by dependabot[bot])
+- Bump mackerelio/staging-release-update-action from 0.0.2 to 0.0.3 (by dependabot[bot])
+- Bump golang.org/x/text from 0.43.0 to 0.44.0 (by dependabot[bot])
+- Bump golang.org/x/sys from 0.49.0 to 0.50.0 (by dependabot[bot])
+- Bump golang.org/x/sys from 0.49.0 to 0.50.0 in /wix (by dependabot[bot])
+- use a go tool (by yseto)
+
 * Thu Nov 12 2026 <mackerel-developers@hatena.ne.jp> - 0.87.3
 - Bump github.com/mackerelio/mackerel-agent-plugins from 0.91.0 to 0.91.1 in /wix (by dependabot[bot])
 - Bump github.com/mackerelio/mkr from 0.66.0 to 0.67.0 in /wix (by dependabot[bot])
