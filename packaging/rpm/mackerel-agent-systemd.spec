@@ -54,6 +54,10 @@ systemctl enable %{name}.service
 %config(noreplace) %{_sysconfdir}/%{name}/%{name}.conf
 
 %changelog
+* Tue Dec 15 2026 <mackerel-developers@hatena.ne.jp> - 0.89.0
+- ExecStartPre must be specified with the full path. (by yseto)
+- Bump github.com/klauspost/compress from 1.18.7 to 1.20.2 in /wix (by dependabot[bot])
+
 * Mon Dec 14 2026 <mackerel-developers@hatena.ne.jp> - 0.88.0
 - took the place `mkdir` of `install` on ExecStartPre at systemd service file. (by yseto)
 - fix permissions (by yseto)

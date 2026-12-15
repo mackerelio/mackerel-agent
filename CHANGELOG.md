@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.89.0 (2026-12-15)
+
+* ExecStartPre must be specified with the full path. #1301 (yseto)
+* Bump github.com/klauspost/compress from 1.18.7 to 1.20.2 in /wix #1297 (dependabot[bot])
+
+
 ## 0.88.0 (2026-12-14)
 
 * took the place `mkdir` of `install` on ExecStartPre at systemd service file. #1299 (yseto)
