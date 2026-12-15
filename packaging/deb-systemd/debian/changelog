@@ -1,3 +1,12 @@
+mackerel-agent (0.89.0-1.systemd) stable; urgency=low
+
+  * ExecStartPre must be specified with the full path. (by yseto)
+    <https://github.com/mackerelio/mackerel-agent/pull/1301>
+  * Bump github.com/klauspost/compress from 1.18.7 to 1.20.2 in /wix (by dependabot[bot])
+    <https://github.com/mackerelio/mackerel-agent/pull/1297>
+
+ -- mackerel <mackerel-developers@hatena.ne.jp>  Tue, 15 Dec 2026 03:10:41 +0000
+
 mackerel-agent (0.88.0-1.systemd) stable; urgency=low
 
   * took the place `mkdir` of `install` on ExecStartPre at systemd service file. (by yseto)
