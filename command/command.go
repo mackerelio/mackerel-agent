@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -151,15 +152,30 @@ func prepareHost(conf *config.Config, ameta *AgentMeta, api *mackerel.API) (*mkr
 
 // prepareCustomIdentiferHosts collects the host information based on the
 // configuration of the custom_identifier fields.
+// Temporary errors are retried. The time for retries is shared by all custom
+// identifiers, so the delay added by retries doesn't grow with their number.
 func prepareCustomIdentiferHosts(conf *config.Config, api *mackerel.API) map[string]*mkr.Host {
 	customIdentifierHosts := make(map[string]*mkr.Host)
+	retryDeadline := time.Now().Add(time.Duration(retryNum) * retryInterval)
 	for _, customIdentifier := range conf.ListCustomIdentifiers() {
-		host, err := api.FindHostByCustomIdentifier(customIdentifier)
-		if err != nil {
+		var host *mkr.Host
+		retry.Retry(retryNum, retryInterval, func() error { // nolint
+			var err error
+			host, err = api.FindHostByCustomIdentifier(customIdentifier)
+			if err == nil {
+				return nil
+			}
 			logger.Warningf("Failed to retrieve the host of custom_identifier: %s, %s", customIdentifier, err)
-			continue
+
+			var notFound *mackerel.InfoError
+			if errors.As(err, &notFound) || mackerel.IsClientError(err) || time.Now().After(retryDeadline) {
+				return nil
+			}
+			return err
+		})
+		if host != nil {
+			customIdentifierHosts[customIdentifier] = host
 		}
-		customIdentifierHosts[customIdentifier] = host
 	}
 	return customIdentifierHosts
 }

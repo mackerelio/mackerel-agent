@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -204,6 +205,131 @@ func TestPrepareWithUpdate(t *testing.T) {
 
 	if host.Name != "host.example.com" {
 		t.Error("Host name mismatch", host)
+	}
+}
+
+func TestPrepareCustomIdentiferHosts(t *testing.T) {
+	origRetryNum, origRetryInterval := retryNum, retryInterval
+	retryNum, retryInterval = 3, 500*time.Millisecond
+	defer func() {
+		retryNum, retryInterval = origRetryNum, origRetryInterval
+	}()
+
+	const (
+		found    = http.StatusOK
+		notFound = -1
+		timeout  = -2
+	)
+
+	cases := []struct {
+		name string
+		// responses for each lookup. The last one is repeated.
+		responses   []int
+		wantHost    bool
+		wantLookups int
+	}{
+		{"found", []int{found}, true, 1},
+		{"found after a server error", []int{http.StatusServiceUnavailable, found}, true, 2},
+		{"found after a timeout", []int{timeout, found}, true, 2},
+		{"server error continues", []int{http.StatusServiceUnavailable}, false, 3},
+		{"client error", []int{http.StatusForbidden, found}, false, 1},
+		{"host not found", []int{notFound, found}, false, 1},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			conf, mockHandlers, _, deferFunc := newMockAPIServer(t)
+			defer deferFunc()
+
+			var lookups atomic.Int32
+			mockHandlers["GET /api/v0/hosts"] = func(_ http.ResponseWriter, req *http.Request) (int, jsonObject) {
+				n := int(lookups.Add(1))
+				switch res := tc.responses[min(n, len(tc.responses))-1]; res {
+				case found:
+					return http.StatusOK, jsonObject{"hosts": []mkr.Host{{ID: "xxx1234567890"}}}
+				case notFound:
+					return http.StatusOK, jsonObject{"hosts": []mkr.Host{}}
+				case timeout:
+					<-req.Context().Done()
+					return http.StatusOK, jsonObject{}
+				default:
+					return res, jsonObject{}
+				}
+			}
+
+			api, err := mackerel.NewAPI(conf.Apibase, conf.Apikey, true, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.responses[0] == timeout {
+				api.HTTPClient.Timeout = 500 * time.Millisecond
+			}
+
+			customIdentifier := "db.example.com"
+			conf.CheckPlugins = map[string]*config.CheckPlugin{
+				"db": {CustomIdentifier: &customIdentifier},
+			}
+
+			hosts := prepareCustomIdentiferHosts(&conf, api)
+
+			host, ok := hosts[customIdentifier]
+			if ok != tc.wantHost {
+				t.Errorf("host found should be %v but got %v", tc.wantHost, ok)
+			}
+			if ok && host.ID != "xxx1234567890" {
+				t.Errorf("Host ID mismatch: %s", host.ID)
+			}
+			if n := int(lookups.Load()); n != tc.wantLookups {
+				t.Errorf("the host should be looked up %d times but %d", tc.wantLookups, n)
+			}
+		})
+	}
+}
+
+func TestPrepareCustomIdentiferHosts_SharedRetryTime(t *testing.T) {
+	origRetryNum, origRetryInterval := retryNum, retryInterval
+	retryNum, retryInterval = 5, 100*time.Millisecond
+	defer func() {
+		retryNum, retryInterval = origRetryNum, origRetryInterval
+	}()
+
+	conf, mockHandlers, _, deferFunc := newMockAPIServer(t)
+	defer deferFunc()
+
+	mu := &sync.Mutex{}
+	lookups := map[string]int{}
+	mockHandlers["GET /api/v0/hosts"] = func(_ http.ResponseWriter, req *http.Request) (int, jsonObject) {
+		mu.Lock()
+		defer mu.Unlock()
+		lookups[req.URL.Query().Get("customIdentifier")]++
+		return http.StatusServiceUnavailable, jsonObject{}
+	}
+
+	api, err := mackerel.NewAPI(conf.Apibase, conf.Apikey, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	conf.CheckPlugins = map[string]*config.CheckPlugin{}
+	for i := range 20 {
+		customIdentifier := fmt.Sprintf("db%d.example.com", i)
+		conf.CheckPlugins[customIdentifier] = &config.CheckPlugin{CustomIdentifier: &customIdentifier}
+	}
+
+	prepareCustomIdentiferHosts(&conf, api)
+
+	mu.Lock()
+	defer mu.Unlock()
+	total := 0
+	for _, n := range lookups {
+		total += n
+	}
+	if len(lookups) != 20 {
+		t.Errorf("all of 20 hosts should be looked up but %d", len(lookups))
+	}
+	// 20 first lookups, and retries only until the shared time is over
+	if maxTotal := 20 + int(retryNum) + 1; total > maxTotal {
+		t.Errorf("hosts should be looked up %d times at most but %d", maxTotal, total)
 	}
 }
 
