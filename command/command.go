@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/Songmu/retry"
@@ -164,7 +165,7 @@ func prepareCustomIdentiferHosts(conf *config.Config, api *mackerel.API) map[str
 	return customIdentifierHosts
 }
 
-// Interval between each updating host specs.
+// Interval between each updating host specs. Missing hosts of custom identifiers are looked up again at the same time.
 var specsUpdateInterval = 1 * time.Hour
 
 func delayByHost(host *mkr.Host) int {
@@ -180,6 +181,37 @@ type App struct {
 	API                   *mackerel.API
 	CustomIdentifierHosts map[string]*mkr.Host
 	AgentMeta             *AgentMeta
+
+	// guards CustomIdentifierHosts, which is updated while the agent is running
+	customIdentifierHostsMu sync.RWMutex
+}
+
+// customIdentifierHost returns the host for the custom identifier if it is already known.
+func (app *App) customIdentifierHost(customIdentifier string) (*mkr.Host, bool) {
+	app.customIdentifierHostsMu.RLock()
+	defer app.customIdentifierHostsMu.RUnlock()
+	host, ok := app.CustomIdentifierHosts[customIdentifier]
+	return host, ok
+}
+
+// lookupMissingCustomIdentifierHosts looks up the hosts which have not been
+// found so far, because of an error or because they were not registered yet.
+func (app *App) lookupMissingCustomIdentifierHosts() {
+	for _, customIdentifier := range app.Config.ListCustomIdentifiers() {
+		if _, ok := app.customIdentifierHost(customIdentifier); ok {
+			continue
+		}
+		host, err := app.API.FindHostByCustomIdentifier(customIdentifier)
+		if err != nil {
+			// It was already logged as a warning when the agent started.
+			logger.Infof("The host of custom_identifier is still missing: %s, %s", customIdentifier, err)
+			continue
+		}
+		logger.Infof("Found the host of custom_identifier: %s, hostID = %s", customIdentifier, host.ID)
+		app.customIdentifierHostsMu.Lock()
+		app.CustomIdentifierHosts[customIdentifier] = host
+		app.customIdentifierHostsMu.Unlock()
+	}
 }
 
 type postValue struct {
@@ -380,6 +412,7 @@ func postHostMetricValuesWithRetry(app *App, postValues []*mkr.HostMetricValue) 
 func updateHostSpecsLoop(ctx context.Context, app *App) {
 	for {
 		app.UpdateHostSpecs()
+		app.lookupMissingCustomIdentifierHosts()
 		select {
 		case <-ctx.Done():
 			return
@@ -401,7 +434,7 @@ func enqueueLoop(ctx context.Context, app *App, postQueue chan *postValue) {
 			for _, values := range result.Values {
 				hostID := app.Host.ID
 				if values.CustomIdentifier != nil {
-					if host, ok := app.CustomIdentifierHosts[*values.CustomIdentifier]; ok {
+					if host, ok := app.customIdentifierHost(*values.CustomIdentifier); ok {
 						hostID = host.ID
 					} else {
 						continue
@@ -575,7 +608,7 @@ func runCheckersLoop(ctx context.Context, app *App, termCheckerCh <-chan struct{
 func reportCheckMonitors(app *App, customIdentifier string, reports []*checks.Report) {
 	hostID := app.Host.ID
 	if customIdentifier != "" {
-		if host, ok := app.CustomIdentifierHosts[customIdentifier]; ok {
+		if host, ok := app.customIdentifierHost(customIdentifier); ok {
 			hostID = host.ID
 		} else {
 			return

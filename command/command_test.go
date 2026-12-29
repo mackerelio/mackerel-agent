@@ -1,12 +1,14 @@
 package command
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,6 +34,8 @@ func init() {
 		int(float64(postMetricsRetryDelaySeconds) * ratio)
 
 	reportCheckRetryDelaySeconds = 1
+
+	specsUpdateInterval = 1 * time.Second
 }
 
 func TestDelayByHost(t *testing.T) {
@@ -732,4 +736,181 @@ func TestReportCheckMonitors_NetworkErrorWithRecovery(t *testing.T) {
 		}
 	}
 
+}
+
+type customIdentifierGenerator struct {
+	customIdentifier string
+}
+
+func (g *customIdentifierGenerator) Generate() (metrics.Values, error) {
+	return metrics.Values{"custom.db.conn": {Value: 5}}, nil
+}
+
+func (g *customIdentifierGenerator) PrepareGraphDefs() ([]*mkr.GraphDefsParam, error) {
+	return nil, nil
+}
+
+func (g *customIdentifierGenerator) CustomIdentifier() *string {
+	return &g.customIdentifier
+}
+
+func TestLookupMissingCustomIdentifierHosts(t *testing.T) {
+	conf, mockHandlers, _, deferFunc := newMockAPIServer(t)
+	defer deferFunc()
+
+	db1, db2 := "db1.example.com", "db2.example.com"
+	conf.CheckPlugins = map[string]*config.CheckPlugin{
+		"db1": {CustomIdentifier: &db1},
+		"db2": {CustomIdentifier: &db2},
+	}
+
+	db2Status, db2Hosts := http.StatusServiceUnavailable, []mkr.Host{}
+	lookups := map[string]int{}
+	mockHandlers["GET /api/v0/hosts"] = func(_ http.ResponseWriter, req *http.Request) (int, jsonObject) {
+		customIdentifier := req.URL.Query().Get("customIdentifier")
+		lookups[customIdentifier]++
+		if customIdentifier == db1 {
+			return http.StatusOK, jsonObject{"hosts": []mkr.Host{{ID: "db1-new"}}}
+		}
+		return db2Status, jsonObject{"hosts": db2Hosts}
+	}
+
+	api, err := mackerel.NewAPI(conf.Apibase, conf.Apikey, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app := &App{
+		Config: &conf,
+		API:    api,
+		CustomIdentifierHosts: map[string]*mkr.Host{
+			db1: {ID: "db1-host"},
+		},
+	}
+
+	// the API is temporarily unavailable
+	app.lookupMissingCustomIdentifierHosts()
+	if _, ok := app.customIdentifierHost(db2); ok {
+		t.Error("the host should not be found while the API is unavailable")
+	}
+
+	// the host isn't registered yet
+	db2Status = http.StatusOK
+	app.lookupMissingCustomIdentifierHosts()
+	if _, ok := app.customIdentifierHost(db2); ok {
+		t.Error("the host should not be found before it is registered")
+	}
+
+	db2Hosts = []mkr.Host{{ID: "db2-host"}}
+	app.lookupMissingCustomIdentifierHosts()
+	if host, ok := app.customIdentifierHost(db2); !ok || host.ID != "db2-host" {
+		t.Errorf("the host should be found after it is registered: %v", host)
+	}
+
+	// nothing is missing any more
+	app.lookupMissingCustomIdentifierHosts()
+	if lookups[db2] != 3 {
+		t.Errorf("the missing host should be looked up 3 times but %d", lookups[db2])
+	}
+	if lookups[db1] != 0 {
+		t.Errorf("the known host should not be looked up again but %d", lookups[db1])
+	}
+	if host, ok := app.customIdentifierHost(db1); !ok || host.ID != "db1-host" {
+		t.Errorf("the known host should not be changed: %v", host)
+	}
+}
+
+func TestUpdateHostSpecsLoop_CustomIdentifierHostFoundLater(t *testing.T) {
+	conf, mockHandlers, _, deferFunc := newMockAPIServer(t)
+	defer deferFunc()
+	conf.CloudPlatform = config.CloudPlatformNone
+
+	customIdentifier := "db.example.com"
+	conf.CheckPlugins = map[string]*config.CheckPlugin{
+		"db": {CustomIdentifier: &customIdentifier},
+	}
+
+	mockHandlers["PUT /api/v0/hosts/xyzabc12345"] = func(_ http.ResponseWriter, req *http.Request) (int, jsonObject) {
+		return http.StatusOK, jsonObject{"result": "OK"}
+	}
+	var lookups atomic.Int32
+	mockHandlers["GET /api/v0/hosts"] = func(_ http.ResponseWriter, req *http.Request) (int, jsonObject) {
+		// The first lookup fails, so that the host is found by the next one.
+		if lookups.Add(1) == 1 {
+			return http.StatusServiceUnavailable, jsonObject{}
+		}
+		return http.StatusOK, jsonObject{"hosts": []mkr.Host{{ID: "db-host"}}}
+	}
+	reportedHostIDs := make(chan string, 1)
+	mockHandlers["POST /api/v0/monitoring/checks/report"] = func(_ http.ResponseWriter, req *http.Request) (int, jsonObject) {
+		var payload struct {
+			Reports []struct {
+				Source struct {
+					HostID string `json:"hostId"`
+				} `json:"source"`
+			} `json:"reports"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil || len(payload.Reports) != 1 {
+			t.Errorf("unexpected reports: %+v, %v", payload, err)
+			return http.StatusBadRequest, jsonObject{}
+		}
+		reportedHostIDs <- payload.Reports[0].Source.HostID
+		return http.StatusOK, jsonObject{}
+	}
+
+	api, err := mackerel.NewAPI(conf.Apibase, conf.Apikey, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app := &App{
+		Agent: &agent.Agent{
+			MetricsGenerators: []metrics.Generator{&counterGenerator{}},
+			PluginGenerators:  []metrics.PluginGenerator{&customIdentifierGenerator{customIdentifier}},
+		},
+		Config:    &conf,
+		API:       api,
+		Host:      &mkr.Host{ID: "xyzabc12345"},
+		AgentMeta: &AgentMeta{},
+		// the host was not found when the agent started
+		CustomIdentifierHosts: map[string]*mkr.Host{},
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go updateHostSpecsLoop(ctx, app)
+
+	// Checks are reported while the host is looked up.
+	timeout := time.After(30 * time.Second)
+	for reported := false; !reported; {
+		reportCheckMonitors(app, customIdentifier, []*checks.Report{{Name: "db", Status: checks.StatusCritical}})
+		select {
+		case hostID := <-reportedHostIDs:
+			if hostID != "db-host" {
+				t.Errorf("the check should be reported for db-host but %s", hostID)
+			}
+			reported = true
+		case <-timeout:
+			t.Fatal("the check should be reported after the host is found")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+
+	postQueue := make(chan *postValue, 1)
+	go enqueueLoop(ctx, app, postQueue)
+	select {
+	case v := <-postQueue:
+		hostIDs := map[string]string{}
+		for _, value := range v.values {
+			hostIDs[value.Name] = value.HostID
+		}
+		if hostIDs["custom.db.conn"] != "db-host" {
+			t.Errorf("custom.db.conn should be posted for db-host: %v", hostIDs)
+		}
+		if hostIDs["dummy.a"] != "xyzabc12345" {
+			t.Errorf("dummy.a should be posted for the agent's own host: %v", hostIDs)
+		}
+	case <-timeout:
+		t.Fatal("metrics should be collected")
+	}
 }
