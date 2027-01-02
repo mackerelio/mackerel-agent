@@ -3,6 +3,8 @@
 package util
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -11,6 +13,52 @@ func TestCollectDfValues(t *testing.T) {
 	_, err := CollectDfValues()
 	if err != nil {
 		t.Errorf("err should be nil but: %s", err)
+	}
+}
+
+func TestCollectDfValues_ExitStatus(t *testing.T) {
+	const header = "Filesystem 1024-blocks Used Available Capacity Mounted on\n"
+	root := []*DfStat{
+		{
+			Name:      "/dev/sda1",
+			Blocks:    19734388,
+			Used:      16868164,
+			Available: 1863772,
+			Capacity:  91,
+			Mounted:   "/",
+		},
+	}
+	tests := []struct {
+		name   string
+		stdout string
+		status string
+		expect []*DfStat
+	}{
+		{"success", header + "/dev/sda1 19734388 16868164 1863772 91% /\n", "0", root},
+		{"one unreadable filesystem", header + "/dev/sda1 19734388 16868164 1863772 91% /\n", "1", root},
+		{"no filesystem", "", "1", nil},
+		{"other status", header + "/dev/sda1 19734388 16868164 1863772 91% /\n", "2", nil},
+		{"command not found", "", "127", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			script := "#!/bin/sh\nprintf '%s' '" + tt.stdout + "'\n" +
+				"echo 'df: /mnt/bucket: Transport endpoint is not connected' >&2\n" +
+				"exit " + tt.status + "\n"
+			if err := os.WriteFile(filepath.Join(dir, "df"), []byte(script), 0755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+			got, err := CollectDfValues()
+			if err != nil {
+				t.Fatalf("err should be nil but: %s", err)
+			}
+			if !reflect.DeepEqual(got, tt.expect) {
+				t.Errorf("CollectDfValues() = %v; want %v", got, tt.expect)
+			}
+		})
 	}
 }
 
