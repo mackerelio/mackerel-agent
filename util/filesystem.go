@@ -73,9 +73,12 @@ func CollectDfValues() ([]*DfStat, error) {
 	}
 	// Ignores exit status in case that df returns exit status 1
 	// when the agent does not have permission to access file system info.
+	// The other filesystems are still written to stdout.
 	if exitSt.Code != 0 {
 		logger.Warningf("'df %s' command exited with a non-zero status: %d: %q", dfOpt, exitSt.Code, stderr)
-		return nil, nil
+		if exitSt.Code != 1 {
+			return nil, nil
+		}
 	}
 	return parseDfLines(stdout), nil
 }
