@@ -718,6 +718,12 @@ func Prepare(conf *config.Config, ameta *AgentMeta) (*App, error) {
 		return nil, fmt.Errorf("failed to prepare an api: %s", err.Error())
 	}
 
+	if _, err := conf.LoadHostID(); err != nil {
+		// The metadata caches may be left by the host registered before.
+		// Clear them, otherwise unchanged metadata is never sent to the new host.
+		clearAllMetadataCaches(metadataGenerators(conf))
+	}
+
 	host, err := prepareHost(conf, ameta, api)
 	if err != nil {
 		return nil, fmt.Errorf("failed to prepare host: %s", err.Error())

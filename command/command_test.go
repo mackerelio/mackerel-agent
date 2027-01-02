@@ -13,6 +13,7 @@ import (
 	"github.com/mackerelio/golib/logging"
 	"github.com/mackerelio/mackerel-agent/agent"
 	"github.com/mackerelio/mackerel-agent/checks"
+	"github.com/mackerelio/mackerel-agent/cmdutil"
 	"github.com/mackerelio/mackerel-agent/config"
 	"github.com/mackerelio/mackerel-agent/mackerel"
 	"github.com/mackerelio/mackerel-agent/metrics"
@@ -204,6 +205,58 @@ func TestPrepareWithUpdate(t *testing.T) {
 
 	if host.Name != "host.example.com" {
 		t.Error("Host name mismatch", host)
+	}
+}
+
+func TestPrepare_MetadataCache(t *testing.T) {
+	tests := []struct {
+		name      string
+		hostID    string // the saved host ID
+		ischanged bool
+	}{
+		{"registered as a new host", "", true},
+		{"already registered", "xxx1234567890", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conf, mockHandlers, _, deferFunc := newMockAPIServer(t)
+			defer deferFunc()
+			conf.CloudPlatform = config.CloudPlatformNone
+			conf.MetadataPlugins = map[string]*config.MetadataPlugin{
+				"sample": {
+					Command: config.Command{
+						Cmd:           "echo '{}'",
+						CommandOption: cmdutil.CommandOption{Env: []string{"MACKEREL_PLUGIN_WORKDIR=" + t.TempDir()}},
+					},
+				},
+			}
+			if tt.hostID != "" {
+				if err := conf.SaveHostID(tt.hostID); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			mockHandlers["POST /api/v0/hosts"] = func(_ http.ResponseWriter, req *http.Request) (int, jsonObject) {
+				return 200, jsonObject{"id": "xxx1234567890"}
+			}
+			mockHandlers["GET /api/v0/hosts/xxx1234567890"] = func(_ http.ResponseWriter, req *http.Request) (int, jsonObject) {
+				return 200, jsonObject{"host": mkr.Host{ID: "xxx1234567890"}}
+			}
+
+			// The cache file left by the agent which ran before.
+			metadata := map[string]any{"env": "production"}
+			if err := metadataGenerators(&conf)[0].Save(metadata); err != nil {
+				t.Fatal(err)
+			}
+
+			app, err := Prepare(&conf, &AgentMeta{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := app.Agent.MetadataGenerators[0].IsChanged(metadata); got != tt.ischanged {
+				t.Errorf("IsChanged() = %v; want %v", got, tt.ischanged)
+			}
+		})
 	}
 }
 

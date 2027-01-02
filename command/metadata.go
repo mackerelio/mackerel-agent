@@ -2,6 +2,7 @@ package command
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -117,6 +118,14 @@ func clearMetadataCache(generators []*metadata.Generator, namespace string) {
 				logger.Warningf("clearMetadataCache error : %s", err.Error())
 			}
 			return
+		}
+	}
+}
+
+func clearAllMetadataCaches(generators []*metadata.Generator) {
+	for _, g := range generators {
+		if err := g.Clear(); err != nil && !os.IsNotExist(err) {
+			logger.Warningf("clearAllMetadataCaches error : %s", err.Error())
 		}
 	}
 }
